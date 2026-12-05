@@ -94,6 +94,8 @@ def settings_groups(rows: list[dict]) -> dict[str, list[dict]]:
     groups = {"Storage and upload": ("storage_dir", "max_upload_mb", "max_docs_per_case", "seed"),
               "Extraction, OCR, tables": ("scanned_min_chars", "ocr_enabled", "ocr_lang", "ocr_dpi", "tesseract_cmd", "tables_enabled"),
               "Local language model": tuple(r["name"] for r in rows if r["name"].startswith("ollama_")),
+              "Hosted language model (optional)": tuple(r["name"] for r in rows if r["name"].startswith("llm_")),
+              "Public demo": ("cloud_demo", "demo_max_questions_per_hour"),
               "Retrieval": ("embedding_model", "embedding_batch_size", "reranker_model", "rerank_enabled", "retrieval_mode",
                             "initial_top_k", "final_top_k", "rrf_k", "dense_min_similarity", "query_decomposition",
                             "chunk_max_chars", "chunk_overlap"),

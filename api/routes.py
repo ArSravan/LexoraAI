@@ -5,6 +5,8 @@ import json
 import queue
 import shutil
 import threading
+import time
+from collections import deque
 from dataclasses import fields
 from functools import lru_cache
 from pathlib import Path
@@ -16,12 +18,14 @@ from pydantic import BaseModel, Field
 
 from config import ENV_PREFIX, Settings, get_settings
 from generation.answer_generator import AnswerService
-from generation.ollama_client import OllamaClient
+from generation.llm_client import make_client
+from generation.ollama_client import OllamaError
 from ingestion import ocr as ocr_mod
 from ingestion.pdf_parser import PDFValidationError, safe_filename, sha256_file, validate_pdf
 from services import db, indexer, jobs
 from services.paths import check_id
 from services.render import render_page_png
+from services.sysinfo import memory_mb
 
 router = APIRouter()
 
@@ -69,10 +73,18 @@ def health():
 
 @router.get("/status")
 def status():
-    """Is the API up, is Ollama reachable and does it have the model, is OCR available?"""
+    """Is the API up, is the language model reachable (local Ollama or a hosted API) and does it have the model, is OCR available?
+
+    The key is called ``ollama`` for historical reasons; ``provider`` says which kind of model it describes."""
     s = get_settings()
-    return {"api": "ok", "ollama": OllamaClient.from_settings().status(),
-            "settings": {"model": s.ollama_model, "embedding_model": s.embedding_model,
+    try:
+        client = make_client()
+        llm, model = client.status(), client.model
+    except OllamaError as e:                       # an unknown provider name must not break the status page
+        llm, model = {"provider": s.llm_provider, "connected": False, "base_url": "", "model": s.ollama_model,
+                      "model_available": False, "models": [], "version": None, "error": str(e)}, s.ollama_model
+    return {"api": "ok", "ollama": llm, "cloud": s.cloud_demo, "memory_mb": memory_mb(), "demo_limit": s.demo_max_questions_per_hour,
+            "settings": {"model": model, "embedding_model": s.embedding_model,
                          "reranker_model": s.reranker_model, "rerank_enabled": s.rerank_enabled,
                          "max_docs_per_case": s.max_docs_per_case, "max_upload_mb": s.max_upload_mb},
             "ocr_available": _ocr_available()}
@@ -87,7 +99,10 @@ def stats():
 def effective_settings():
     """The settings the application is running with, and the environment variable that changes each one (read-only)."""
     s = get_settings()
-    return [{"name": f.name, "env": ENV_PREFIX + f.name.upper(), "value": str(getattr(s, f.name))} for f in fields(Settings)]
+    secret = {"llm_api_key"}                       # never sent to the browser, only whether it is set
+    return [{"name": f.name, "env": ENV_PREFIX + f.name.upper(),
+             "value": (("(set)" if getattr(s, f.name) else "(not set)") if f.name in secret else str(getattr(s, f.name)))}
+            for f in fields(Settings)]
 
 
 EVAL_RESULTS = Path(__file__).resolve().parents[1] / "evaluation" / "results"
@@ -282,7 +297,31 @@ class AskIn(BaseModel):
 
 def answer_service() -> AnswerService:
     """One service per request, so a changed setting applies to the next question."""
-    return AnswerService()
+    try:
+        return AnswerService()
+    except OllamaError as e:                        # for example an unknown LEXORA_LLM_PROVIDER
+        raise HTTPException(503, str(e)) from None
+
+
+_ask_times: deque = deque()
+_ask_lock = threading.Lock()
+
+
+def _rate_limit() -> None:
+    """Public demo only: a hosted model costs quota, and the link can be opened by anyone, so the number of questions per hour
+    is limited for the whole application (not per visitor). Off for a normal run."""
+    s = get_settings()
+    if not s.cloud_demo:
+        return
+    now = time.time()
+    with _ask_lock:
+        while _ask_times and now - _ask_times[0] > 3600:
+            _ask_times.popleft()
+        if len(_ask_times) >= s.demo_max_questions_per_hour:
+            wait = int((3600 - (now - _ask_times[0])) // 60) + 1
+            raise HTTPException(429, f"The public demo answers at most {s.demo_max_questions_per_hour} questions per hour "
+                                     f"in total. Please try again in about {wait} minute(s), or run it yourself (see the README).")
+        _ask_times.append(now)
 
 
 def _require_indexed(case_id: str, body: AskIn) -> None:
@@ -295,6 +334,7 @@ def _require_indexed(case_id: str, body: AskIn) -> None:
 def ask(case_id: str, body: AskIn):
     """Answer a question about the case's documents: the complete AnswerResult as JSON."""
     _require_indexed(case_id, body)
+    _rate_limit()
     res = answer_service().answer(case_id, body.question, body.mode, body.model, body.rerank,
                                   body.use_retrieval, body.final_k, verify=body.verify)
     return res.model_dump()
@@ -305,6 +345,7 @@ def ask_stream(case_id: str, body: AskIn):
     """The same, as newline-delimited JSON: {"type": "status"|"token"|"result"|"error", ...}, so a client can
     show progress while the (slow) local model works."""
     _require_indexed(case_id, body)
+    _rate_limit()
     q: queue.Queue = queue.Queue()
 
     def work() -> None:

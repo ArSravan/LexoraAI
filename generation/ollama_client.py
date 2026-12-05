@@ -87,7 +87,7 @@ class OllamaClient:
                 models = self.list_models()
             except OllamaError:
                 pass
-        return {"connected": up, "base_url": self.base_url, "model": self.model,
+        return {"provider": "ollama", "connected": up, "base_url": self.base_url, "model": self.model,
                 "model_available": self.has_model() if up else False, "models": models,
                 "version": self.version() if up else None}
 

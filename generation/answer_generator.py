@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from config import Settings, get_settings
 from generation import prompts
+from generation.llm_client import make_client
 from generation.ollama_client import OllamaClient, OllamaError
 from retrieval import hybrid
 from retrieval.synonyms import expand_query
@@ -93,7 +94,7 @@ def compute_confidence(suff: Sufficiency, verified: list[VerifiedClaim], n_hard_
 
 class AnswerService:
     def __init__(self, client: OllamaClient | None = None):
-        self.client = client or OllamaClient.from_settings()
+        self.client = client or make_client()          # the local Ollama, or a hosted model when LEXORA_LLM_PROVIDER=openai
 
     # ------------------------------------------------------------------ one LLM call (+ one repair)
     def _generate(self, messages: list[dict], on_token) -> tuple[LLMAnswer, dict]:

@@ -41,6 +41,17 @@ class Settings:
     ollama_num_ctx: int = 8192          # context window: prompt + answer must fit
     ollama_num_predict: int = 1024      # maximum new tokens
     ollama_think: str = "off"           # off | on | auto (auto = leave to the model's default)
+    # An optional HOSTED model, used instead of Ollama when llm_provider is "openai". Any API that speaks the OpenAI chat
+    # protocol works (Groq, Google AI Studio, OpenRouter, OpenAI, ...). The retrieved passages and the question are then sent
+    # to that provider: the "everything stays on this machine" property no longer holds.
+    llm_provider: str = "ollama"        # ollama | openai
+    llm_base_url: str = ""              # e.g. https://api.groq.com/openai/v1
+    llm_api_key: str = ""               # a SECRET: environment variable or the host's secrets, never a file in the repository
+    llm_model: str = ""                 # e.g. llama-3.3-70b-versatile
+    llm_timeout: float = 120.0
+    # Public demo (Streamlit Community Cloud): a banner, and a limit on questions because a hosted model costs quota
+    cloud_demo: bool = False
+    demo_max_questions_per_hour: int = 60
     quote_match_min: float = 0.85       # share of a quoted text that must occur in the cited passage
     # evidence-sufficiency gate: abstain unless BOTH are met (values calibrated on a separate dev set earlier)
     abstain_rerank_min: float = 2.5     # best cross-encoder logit required to answer
