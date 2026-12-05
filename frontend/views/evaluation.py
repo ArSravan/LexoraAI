@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from frontend import api, ui
+from frontend import api, theme, ui
 
 
 def _table(rows: list[dict], missing: str) -> bool:
@@ -16,7 +16,8 @@ def _table(rows: list[dict], missing: str) -> bool:
 
 
 def render() -> None:
-    st.title("Evaluation")
+    st.markdown(theme.hero("Evaluation", "Measured results on held-out questions, read from evaluation/results/. Nothing here is computed "
+                           "in the browser.", "Evidence"), unsafe_allow_html=True)
     try:
         res = api.get("/evaluation")
     except api.ApiError as e:

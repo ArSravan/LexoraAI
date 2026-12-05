@@ -4,11 +4,12 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from frontend import api, ui
+from frontend import api, theme, ui
 
 
 def render() -> None:
-    st.title("Dashboard")
+    st.markdown(theme.hero("Dashboard", "What has been indexed and asked, and whether every part of the system is ready.", "Overview"),
+                unsafe_allow_html=True)
     try:
         stats, status = api.get("/stats"), api.get("/status")
     except api.ApiError as e:
@@ -27,17 +28,27 @@ def render() -> None:
     with right:
         st.subheader("System")
         o, s = status["ollama"], status["settings"]
+        hosted = ui.is_hosted(o)
         st.markdown("\n\n".join([
             "🟢 Lexora API",
-            f"{'🟢' if o['connected'] else '🔴'} Ollama {o.get('version') or ''} ({o['base_url']})",
-            f"{'🟢' if o['model_available'] else '🔴'} Model {o['model']}" + ("" if o["model_available"] else " (not pulled)"),
+            (f"{'🟢' if o['connected'] else '🔴'} Hosted model API ({o['host']})" if hosted else
+             f"{'🟢' if o['connected'] else '🔴'} Ollama {o.get('version') or ''} ({o['base_url']})"),
+            f"{'🟢' if o['model_available'] else '🔴'} Model {o['model']}" + ("" if o["model_available"] or hosted else " (not pulled)"),
             f"{'🟢' if status['ocr_available'] else '🟠'} Tesseract OCR",
             f"🟢 Embeddings {s['embedding_model'].split('/')[-1]}",
             f"{'🟢' if s['rerank_enabled'] else '🟠'} Reranker {s['reranker_model'].split('/')[-1]}"
             + ("" if s["rerank_enabled"] else " (disabled)")]))
-        if not o["connected"]:
+        if hosted:
+            if not o["connected"]:
+                st.warning(o.get("error") or "The hosted model API is not reachable. Check the key and the model name in Settings.")
+            elif not o["model_available"]:
+                st.warning(f"The provider does not list the model {o['model']}. Check LEXORA_LLM_MODEL.")
+        elif not o["connected"]:
             st.warning("Ollama is not running. Start it with `ollama serve`.")
         elif not o["model_available"]:
             st.warning(f"Model not found. Run `ollama pull {o['model']}`.")
+        if status.get("memory_mb"):
+            st.metric("Memory used by the app", f"{status['memory_mb']:,.0f} MB",
+                      help="Streamlit Community Cloud stops an app that uses more than about 2.7 GB.")
         if o["models"]:
             st.caption("Installed models: " + ", ".join(o["models"]))

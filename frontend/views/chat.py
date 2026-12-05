@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from frontend import api, ui
+from frontend import api, theme, ui
 
 
 def _evidence_viewer(result: dict, key: str) -> None:
@@ -15,15 +15,18 @@ def _evidence_viewer(result: dict, key: str) -> None:
             if png is None:
                 st.warning("The page image could not be loaded.")
                 continue
-            st.image(png, caption=f"{req['label']}   (yellow: quoted text, blue: clause region)")
+            page, side = st.columns([3, 2])
+            page.image(png, caption=f"{req['label']}   (yellow: quoted text, blue: clause region)")
+            side.markdown(theme.stamp(req["status"]) + theme.quote_block(req["quote"]), unsafe_allow_html=True)
             if not info.get("highlighted"):
-                st.caption("The quote could not be located on the image (for example on a scanned page); "
-                           "the clause region is outlined in blue.")
+                side.caption("The quote could not be located on the image (for example on a scanned page); "
+                             "the clause region is outlined in blue.")
 
 
 def _abstention(result: dict) -> None:
     a = result["abstention"]
-    st.markdown(f"{ui.badge('INSUFFICIENT EVIDENCE')}  The documents do not contain enough evidence to answer this.")
+    st.markdown(theme.meter("INSUFFICIENT EVIDENCE"), unsafe_allow_html=True)
+    st.markdown("**The documents do not contain enough evidence to answer this.**")
     st.write(a["explanation"])
     for reason in a["reasons"]:
         st.caption(f"Why: {reason}")
@@ -44,8 +47,10 @@ def render_result(result: dict, key: str) -> None:
     if result["abstained"]:
         _abstention(result)
     else:
-        st.markdown(f"**Confidence: {ui.badge(result['confidence'])}**" if result["use_retrieval"] else
-                    ":gray[**No retrieval: this answer is ungrounded and has no citations**]")
+        if result["use_retrieval"]:
+            st.markdown(theme.meter(result["confidence"]), unsafe_allow_html=True)
+        else:
+            st.markdown(":gray[**No retrieval: this answer is ungrounded and has no citations**]")
         st.write(result["answer"])
         with st.expander("Why this confidence?"):
             for f in result["confidence_factors"]:
@@ -60,12 +65,13 @@ def render_result(result: dict, key: str) -> None:
         if result["claims"]:
             st.markdown("##### Claims and citations")
             for i, claim in enumerate(result["claims"], 1):
-                st.markdown(f"{i}. {ui.badge(claim['status'])}  {claim['claim']}")
-                for ev in claim["evidence"]:
-                    st.caption(f"{ui.badge(ev['status'])}  {ui.citation_label(ev['ref'])}  -  “{ev['ref']['supporting_text']}”")
-                    st.caption(ui.check_line(ev["checks"]))
-                    for n in ev["notes"]:
-                        st.caption(f"note: {n}")
+                with st.container(border=True):
+                    st.markdown(f"**{i}.** {theme.stamp(claim['status'])} {theme.esc(claim['claim'])}", unsafe_allow_html=True)
+                    for ev in claim["evidence"]:
+                        st.markdown(theme.citation(ui.citation_label(ev["ref"]), ev["status"], ev["ref"]["supporting_text"],
+                                                   ui.check_list(ev["checks"])), unsafe_allow_html=True)
+                        for n in ev["notes"]:
+                            st.caption(f"note: {n}")
             _evidence_viewer(result, key)
     if result["retry_log"]:
         with st.expander("The verifier rejected a first draft"):
@@ -77,6 +83,7 @@ def render_result(result: dict, key: str) -> None:
             score = f"rerank {h['rerank_score']:.2f}" if h["rerank_score"] is not None else ""
             st.markdown(f"**{h['final_rank']}. {c['document_name']}, p.{c['page_number']}, clause {c['clause'] or '-'}**  {score}")
             st.caption(c["text"][:300])
+    st.markdown(theme.pipeline(result), unsafe_allow_html=True)
     st.caption(ui.timing_caption(result))
 
 
@@ -102,8 +109,21 @@ def _ask(case_id: str, question: str, options: dict) -> dict | None:
     return result
 
 
+def _samples(case_id: str) -> None:
+    """Three questions that show the three behaviours: a factual answer, two clauses combined, and a refusal."""
+    st.markdown('<div class="lx-try">Try one of these</div>', unsafe_allow_html=True)
+    for col, (kind, question) in zip(st.columns(len(ui.SAMPLE_QUESTIONS)), ui.SAMPLE_QUESTIONS):
+        with col, st.container(border=True):
+            st.markdown(f'<div class="lx-try">{theme.esc(kind)}</div>{theme.esc(question)}', unsafe_allow_html=True)
+            if st.button("Ask this question", key=f"sample-{case_id}-{kind}", use_container_width=True):
+                st.session_state["pending_question"] = question
+                st.rerun()
+
+
 def render() -> None:
-    st.title("Ask your documents")
+    st.markdown(theme.hero("Ask your documents", "Every claim in an answer is checked against the exact page it came from. "
+                           "When the evidence is not there, Lexora says so instead of guessing.", "Evidence-grounded answers"),
+                unsafe_allow_html=True)
     try:
         cases = api.get("/cases")
     except api.ApiError as e:
@@ -129,12 +149,15 @@ def render() -> None:
     if not any(d["status"] == "indexed" for d in docs) and use_retrieval:
         st.warning("This case has no indexed documents yet.")
     history = st.session_state.setdefault("history", {}).setdefault(case_id, [])
+    if not history and ui.has_sample_documents(docs):
+        _samples(case_id)
     for i, (question, result) in enumerate(history):
         with st.chat_message("user"):
             st.write(question)
         with st.chat_message("assistant"):
             render_result(result, f"h{case_id}-{i}")
-    if question := st.chat_input("Ask a question about the documents ..."):
+    typed = st.chat_input("Ask a question about the documents ...")
+    if question := (typed or st.session_state.pop("pending_question", None)):
         with st.chat_message("user"):
             st.write(question)
         with st.chat_message("assistant"):

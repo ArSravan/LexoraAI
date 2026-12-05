@@ -4,7 +4,8 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from frontend import api, ui
+from frontend import api, theme, ui
+from frontend.views import _demo
 
 
 def _flash() -> None:
@@ -81,7 +82,8 @@ def _document(case_id: str, doc: dict) -> None:
 
 
 def render() -> None:
-    st.title("Cases and documents")
+    st.markdown(theme.hero("Cases and documents", "Upload PDFs into a case. Lexora reads every page, finds the clauses and prepares the "
+                           "index that the answers are checked against.", "Step 1"), unsafe_allow_html=True)
     _flash()
     try:
         cases = api.get("/cases")
@@ -98,6 +100,8 @@ def render() -> None:
     case_id = st.selectbox("Case", ids, index=ids.index(current) if current in ids else 0, format_func=labels.get)
     st.session_state["case_id"] = case_id
     docs = api.get(f"/cases/{case_id}/documents")
+    if labels[case_id].startswith(ui.DEMO_TITLE):
+        _demo.progress()
     st.subheader("Documents")
     if docs:
         st.dataframe(pd.DataFrame([ui.document_row(d) for d in docs]), hide_index=True, use_container_width=True)

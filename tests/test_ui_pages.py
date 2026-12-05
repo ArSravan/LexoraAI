@@ -102,7 +102,9 @@ def page(fn_name: str, module: str) -> AppTest:
 
 def test_dashboard_page_shows_the_counters_and_the_ollama_warning(live_api):
     at = page("render", "dashboard")
-    assert [m.label for m in at.metric] == ["Cases", "Documents indexed", "Indexed chunks", "Questions asked", "Abstentions"]
+    labels = [m.label for m in at.metric]
+    assert labels[:5] == ["Cases", "Documents indexed", "Indexed chunks", "Questions asked", "Abstentions"]
+    assert set(labels[5:]) <= {"Memory used by the app"}          # shown where the operating system reports it
     assert any("No questions asked yet" in i.value for i in at.info)
     assert any("Ollama is not running" in w.value for w in at.warning)
 

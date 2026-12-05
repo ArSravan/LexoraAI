@@ -3,3 +3,17 @@ maxUploadSize = 50          # MB, the same limit as LEXORA_MAX_UPLOAD_MB (the AP
 
 [browser]
 gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#B8741A"              # brand gold
+backgroundColor = "#FBF8F1"           # parchment
+secondaryBackgroundColor = "#F1EBDD"
+textColor = "#1B2430"                 # ink
+font = "sans serif"
+
+[theme.sidebar]
+backgroundColor = "#14202E"
+secondaryBackgroundColor = "#1E2D40"
+textColor = "#E9E2D0"
+primaryColor = "#E0A248"

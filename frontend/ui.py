@@ -30,6 +30,38 @@ def check_line(checks: dict) -> str:
     return "  ".join(f"{'✅' if ok else '❌'} {label}" for label, ok in check_list(checks))
 
 
+DEMO_TITLE = "Demo: EU data-protection law"          # the case that the public deployment prepares (services/cloud.py)
+SAMPLE_QUESTIONS = [
+    ("Factual", "Within what time limit must a controller notify a personal data breach to the supervisory authority?"),
+    ("Two clauses combined", "Under the GDPR, what is the maximum fine a company can receive, and which kinds of violations trigger the higher fine?"),
+    ("Not in the documents", "What is the maximum fine for very large online platforms under the Digital Services Act?"),
+]
+
+
+def has_sample_documents(docs: list[dict]) -> bool:
+    """True if the case holds one of the public sample documents, so that the sample questions make sense for it."""
+    return any(d["filename"].lower().startswith(("gdpr", "eprivacy", "data_act")) and d["status"] == "indexed" for d in docs)
+
+
+def is_hosted(llm: dict) -> bool:
+    """True when the language model is a hosted API and not the local Ollama (the question then leaves the machine)."""
+    return llm.get("provider") == "openai"
+
+
+def demo_progress(docs: list[dict]) -> tuple[int, int, str]:
+    """(indexed, total, message) for the demo documents while the public deployment is preparing them."""
+    total = len(docs)
+    done = sum(1 for d in docs if d["status"] == "indexed")
+    failed = sum(1 for d in docs if d["status"] == "failed")
+    if total == 0:
+        return 0, 0, "Starting the demo: loading the sample documents ..."
+    if failed:
+        return done, total, f"{failed} sample document(s) failed to index; see Cases and documents."
+    if done == total:
+        return done, total, "The demo documents are ready."
+    return done, total, f"Preparing the demo documents: {done} of {total} indexed ..."
+
+
 def document_row(doc: dict) -> dict:
     """One row of the documents table."""
     return {"File": doc["filename"], "Status": doc["status"], "Pages": doc["page_count"], "Chunks": doc["n_chunks"],
