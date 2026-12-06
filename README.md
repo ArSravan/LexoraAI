@@ -170,8 +170,7 @@ python -m scripts.ask_pdf contract.pdf -q "..." --no-retrieval   # the same mode
 The same code runs as a web demo: `streamlit_app.py` starts the API inside the Streamlit process, loads the three sample documents and
 uses a hosted OpenAI-compatible model (configured through Secrets) because Ollama cannot run there. **In that mode the question and the
 retrieved passages are sent to the model provider**, so only public documents belong in it; the app shows a banner saying so and limits
-the questions per hour. The five steps, what was verified and what was not are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The live link
-is added here after the first deployment.
+the questions per hour. The five steps, what was verified and what was not are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Live demo: https://lexoraai-xepdamku5tjuyvjsirrxnx.streamlit.app/
 
 ## Using the application
 
