@@ -1,4 +1,7 @@
 # More dependencies are added in the commit that first needs them.
+# Streamlit Community Cloud installs this file as it is. The next line makes it pick the small CPU-only PyTorch build
+# (about 200 MB) instead of the default Linux build with CUDA libraries (several GB). pip and uv both accept it.
+--extra-index-url https://download.pytorch.org/whl/cpu
 # CPU-only PyTorch (small): pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 # then: pip install -r requirements.txt
 pymupdf==2.1

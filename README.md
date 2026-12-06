@@ -8,6 +8,7 @@ system refuses and says what it searched, instead of guessing.
 Everything runs on one machine: a local language model through Ollama, local embeddings and a local reranker. No document, question or
 answer leaves it. This repository was started on 2026-11-04 as a step-by-step re-implementation of an earlier private prototype; its commit
 history is the record of what was added and when.
+A public demo with a hosted model is described in [Public demo](#public-demo-streamlit-community-cloud); there the question leaves the machine.
 
 ## See it in 35 seconds
 
@@ -163,6 +164,14 @@ python -m scripts.search_pdf a.pdf b.pdf -q "..." --compare  # BM25, dense, hybr
 python -m scripts.ask_pdf contract.pdf -q "..."              # the full pipeline in the terminal
 python -m scripts.ask_pdf contract.pdf -q "..." --no-retrieval   # the same model without documents
 ```
+
+## Public demo (Streamlit Community Cloud)
+
+The same code runs as a web demo: `streamlit_app.py` starts the API inside the Streamlit process, loads the three sample documents and
+uses a hosted OpenAI-compatible model (configured through Secrets) because Ollama cannot run there. **In that mode the question and the
+retrieved passages are sent to the model provider**, so only public documents belong in it; the app shows a banner saying so and limits
+the questions per hour. The five steps, what was verified and what was not are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The live link
+is added here after the first deployment.
 
 ## Using the application
 
@@ -361,6 +370,7 @@ the folder can have any name. `storage/` (uploaded files, indexes, database) and
 ├── run.py                      # Start API + UI together
 ├── main.py                        # API entry point
 ├── app.py                         # Streamlit entry point
+├── streamlit_app.py               # Entry point on Streamlit Community Cloud (starts the API, then app.py)
 │
 ├── config.py                   # Application settings
 ├── schemas.py                     # Shared data models
@@ -373,8 +383,10 @@ the folder can have any name. `storage/` (uploaded files, indexes, database) and
 │
 ├── frontend/
 │   ├── __init__.py
+│   ├── theme.py                   # Look: stylesheet, confidence meter, stamps, pipeline
 │   └── views/
 │       ├── __init__.py
+│       ├── _demo.py               # Progress of the demo documents
 │       ├── dashboard.py           # Dashboard
 │       ├── cases.py               # Cases and documents
 │       ├── chat.py                # Ask Lexora
@@ -401,7 +413,8 @@ the folder can have any name. `storage/` (uploaded files, indexes, database) and
 ├── generation/
 │   ├── __init__.py
 │   ├── answer_generator.py        # Answer generation pipeline
-│   └── ollama_client.py           # Local LLM connection
+│   ├── ollama_client.py           # Local LLM connection
+│   └── llm_client.py              # Hosted OpenAI-compatible model (public demo)
 │
 ├── verification/
 │   ├── __init__.py
@@ -414,6 +427,8 @@ the folder can have any name. `storage/` (uploaded files, indexes, database) and
 │   ├── indexer.py                 # Document indexing
 │   ├── db.py                      # SQLite database
 │   ├── jobs.py                    # Background jobs
+│   ├── cloud.py                   # Single-process start for the public demo
+│   ├── sysinfo.py                 # Memory in use
 │   └── render.py                  # Highlighted evidence rendering
 │
 ├── evaluation/
@@ -435,15 +450,19 @@ the folder can have any name. `storage/` (uploaded files, indexes, database) and
 ├── scripts/
 │   ├── __init__.py
 │   ├── smoke_test.py              # End-to-end smoke test
-│   └── check_submission.py        # Submission readiness
+│   ├── check_submission.py        # Submission readiness
+│   └── build_demo_seed.py         # Embedding cache for the public demo
 │
 ├── tests/                         # Automated tests
 │
 ├── docs/
 │   ├── architecture.md            # Architecture documentation
-│   └── RESULTS.md                 # Evaluation results
+│   ├── RESULTS.md                 # Evaluation results
+│   └── DEPLOYMENT.md              # Public demo on Streamlit Community Cloud
 │
 ├── sample_docs/                   # Public EU evaluation documents
+├── deploy_seed/                   # Embedding cache of the sample documents for the public demo
+├── .streamlit/                    # Theme and server settings, secrets template
 │
 ├── storage/                       # Runtime data, created on first use (not source code, not committed)
 │   ├── cases/                     # per case: uploaded PDFs, extracted text, chunks.json
@@ -454,6 +473,7 @@ the folder can have any name. `storage/` (uploaded files, indexes, database) and
 ├── .env                           # Local environment configuration
 ├── .env.example                   # Configuration template
 ├── requirements.txt               # Pinned dependencies
+├── packages.txt                   # System packages for Streamlit Community Cloud (Tesseract)
 ├── Dockerfile
 ├── docker-compose.yml
 └── Makefile
@@ -492,7 +512,8 @@ the folder can have any name. `storage/` (uploaded files, indexes, database) and
 
 ## Privacy and security
 
-* Documents, embeddings and prompts stay on this machine. The API listens on `127.0.0.1`; the Docker ports are published on `127.0.0.1` only.
+* Locally (the default) documents, embeddings and prompts stay on this machine. Only in the optional public demo, with a hosted model, are the
+  question and the retrieved passages sent to the model provider; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The API listens on `127.0.0.1`; the Docker ports are published on `127.0.0.1` only.
 * An uploaded PDF is never served back as a file, only as rendered page images. Uploads are validated (extension, `%PDF` header, size limit,
   encryption, duplicates) and a rejected upload leaves nothing behind.
 * Text inside a PDF is passed to the model as delimited, untrusted data; the validator still rejects any claim that is not supported by a
@@ -508,5 +529,6 @@ the folder can have any name. `storage/` (uploaded files, indexes, database) and
 | [docs/RESULTS.md](docs/RESULTS.md) | every measured result on one page, generated from `evaluation/results/` |
 | [docs/EXTENDED_FEATURES.md](docs/EXTENDED_FEATURES.md) | the eleven optional features: status, evidence, how to reproduce, limits |
 | [docs/EVALUATION_ANALYSIS.md](docs/EVALUATION_ANALYSIS.md) | who graded and how, the false abstention, what the numbers do and do not show |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | the public demo: the five steps, privacy, what was verified, troubleshooting |
 | [docs/DOCKER_VERIFICATION.md](docs/DOCKER_VERIFICATION.md) | what was verified in Docker and how |
 | [docs/UI_VERIFICATION.md](docs/UI_VERIFICATION.md) | what was checked in a real browser, and a checklist |

@@ -12,3 +12,4 @@ docs/demo_script.md
 docs/dry_runs.md
 /video-production
 /brag-output
+.streamlit/secrets.toml

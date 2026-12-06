@@ -79,3 +79,27 @@ def test_the_container_takes_its_ollama_address_from_its_own_variable_not_from_t
     active = [l for l in example.splitlines() if l.startswith("LEXORA_OLLAMA_BASE_URL=")]
     assert active == ["LEXORA_OLLAMA_BASE_URL=http://localhost:11434"]  # the example works for a normal local run
     assert "host.docker.internal" not in "\n".join(l for l in example.splitlines() if not l.startswith("#"))
+
+
+# ------------------------------------------------------------------------------ the public demo (Streamlit Community Cloud)
+def test_requirements_pick_the_cpu_build_of_torch_and_pin_streamlit():
+    req = read("requirements.txt")
+    assert re.search(r"^--extra-index-url https://download\.pytorch\.org/whl/cpu$", req, re.M)
+    assert re.search(r"^streamlit==[\d.]+$", req, re.M)               # the deployed version is the tested one
+
+
+def test_the_cloud_gets_tesseract_and_no_secret_is_committed():
+    assert set(read("packages.txt").split()) == {"tesseract-ocr", "tesseract-ocr-eng"}
+    assert ".streamlit/secrets.toml" in read(".gitignore").splitlines()
+    example = read(".streamlit/secrets.toml.example")
+    assert "paste-your-key-here" in example and not re.search(r"(sk-|gsk_|AIza)[A-Za-z0-9_-]{10,}", example)
+    assert not (ROOT / ".streamlit" / "secrets.toml").exists()
+
+
+def test_the_theme_is_declared_and_the_deployment_page_names_every_step():
+    cfg = read(".streamlit/config.toml")
+    assert "[theme]" in cfg and "[theme.sidebar]" in cfg and "gatherUsageStats = false" in cfg
+    page = read("docs/DEPLOYMENT.md")
+    for needle in ("python -m scripts.build_demo_seed", "streamlit_app.py", "Secrets", "Python 3.12", "Not verified"):
+        assert needle in page, needle
+    assert "docs/DEPLOYMENT.md" in read("README.md") and (ROOT / "deploy_seed").is_dir()
